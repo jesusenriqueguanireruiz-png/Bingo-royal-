@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bingo Royal — Sala VIP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- OCR en el navegador para leer capturas de Pago Móvil -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #0b0614;
+      --purple-royal: #2d124d;
+      --purple-glow: #7c3aed;
+      --gold: #fbbf24;
+      --gold-dark: #d97706;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: radial-gradient(circle at top, #1f0a3a 0%, #0b0614 60%, #05020a 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+    .font-royal { font-family: 'Cinzel', serif; }
+    .glass {
+      background: rgba(28, 12, 48, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(167, 139, 250, 0.22);
+    }
+    .glass-gold {
+      background: linear-gradient(145deg, rgba(60, 28, 10, 0.75), rgba(30, 14, 48, 0.85));
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      box-shadow: 0 0 25px rgba(251, 191, 36, 0.12);
+    }
+    .premium-text {
+      color: #fbbf24;
+      text-shadow: 0 0 12px rgba(251, 191, 36, 0.55);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.35s ease-out forwards; }
+    @keyframes vipFlash {
+      0% { opacity: 0; transform: translateY(-20px); }
+      20% { opacity: 1; transform: translateY(0); }
+      80% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(10px); }
+    }
+    .vip-banner { animation: vipFlash 3s ease-in-out forwards; }
+    .ball-drawn {
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: #1a0b2e;
+      font-weight: 800;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.65);
+    }
+    .cell-target {
+      border: 2px dashed rgba(251, 191, 36, 0.65);
+    }
+    .cell-marked {
+      background: linear-gradient(135deg, #7c3aed, #a855f7);
+      color: #ffffff;
+      border-color: #fbbf24;
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.7);
+    }
+  </style>
+</head>
+<body class="pb-20">
+
+  <!-- ===================================================================== -->
+  <!-- CONFIGURACIÓN DEL DUEÑO (EDITA ESTO ANTES DE SUBIR A GITHUB PAGES)    -->
+  <!-- ===================================================================== -->
+  <script>
+    const ADMIN_CONFIG = {
+      // Cambia este correo por el correo nuevo que crees para recibir notificaciones y facturas
+      NOTIFICATION_EMAIL: 'cocak778@gmail.com',
+      // PIN para abrir el panel Admin (cámbialo por uno seguro)
+      ADMIN_PIN: '1234',
+      // Datos de Pago Móvil (Banco de Venezuela)
+      BDV_PHONE: '04248147081',
+      BDV_CEDULA: 'V-34240697',
+      TICKET_PRICE: 800,
+      COMBO_3_PRICE: 2200,
+      COMBO_5_PRICE: 3500,
+      SUNDAY_PRICE: 1500,
+      PREMIUM_PRICE: 3000
+    };
+  </script>
+
+  <!-- VIP Entrance Banner -->
+  <div id="vipBanner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full glass-gold text-center vip-banner pointer-events-none">
+    <span class="text-xs uppercase tracking-widest text-amber-300 font-bold">✨ Entrada VIP ✨</span>
+    <p id="vipBannerText" class="text-sm font-bold text-white"></p>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 glass border-b border-purple-500/20 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-purple-700 flex items-center justify-center font-royal font-bold text-black shadow-lg">BR</div>
+        <div>
+          <h1 class="font-royal text-base sm:text-lg font-bold tracking-wider text-amber-300 leading-none">BINGO ROYAL</h1>
+          <p class="text-[10px] text-purple-200/70">Sala Elegante • Venezuela</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div id="userBalanceBox" class="hidden text-right bg-black/40 px-3 py-1.5 rounded-xl border border-purple-500/30">
+          <p id="headerUser" class="text-xs font-bold leading-none"></p>
+          <p id="headerBalance" class="text-xs text-emerald-400 font-semibold mt-0.5">0 Bs.</p>
+        </div>
+        <button onclick="openModal('authModal')" id="authBtn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-amber-500 text-white text-xs font-bold shadow-lg hover:opacity-90">
+          Ingresar / Registro
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-5 space-y-6">
+
+    <!-- Daily Pattern Banner -->
+    <section class="glass-gold rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-bold uppercase tracking-wider mb-1">
+          Patrón Dinámico de Hoy (<span id="todayName"></span>)
+        </span>
+        <h2 id="activePatternTitle" class="font-royal text-xl sm:text-2xl text-white font-bold"></h2>
+        <p class="text-xs text-purple-100/80 mt-1">
+          Detección automática activada en las casillas de tu cartón.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <button onclick="setPattern('cruz')" class="pat-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 border border-purple-400/30 hover:border-amber-400" data-pat="cruz">Cruz</button>
+        <button onclick="setPattern('esquinas')" class="pat-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 border border-purple-400/30 hover:border-amber-400" data-pat="esquinas">4 Esquinas</button>
+        <button onclick="setPattern('letra_l')" class="pat-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 border border-purple-400/30 hover:border-amber-400" data-pat="letra_l">Letra L</button>
+        <button onclick="setPattern('mas')" class="pat-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 border border-purple-400/30 hover:border-amber-400" data-pat="mas">Signo +</button>
+        <button onclick="setPattern('menos')" class="pat-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 border border-purple-400/30 hover:border-amber-400" data-pat="menos">Signo -</button>
+        <button onclick="setPattern('lleno')" class="pat-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 border border-purple-400/30 hover:border-amber-400" data-pat="lleno">Cartón Lleno</button>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex gap-2 overflow-x-auto pb-1">
+      <button onclick="switchTab('salas')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 text-white whitespace-nowrap" data-tab="salas">Salas de Bingo</button>
+      <button onclick="switchTab('recargas')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold glass text-purple-200 whitespace-nowrap" data-tab="recargas">Recarga (BDV)</button>
+      <button onclick="switchTab('premium')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold glass text-amber-300 whitespace-nowrap" data-tab="premium">Club Premium</button>
+      <button onclick="switchTab('referidos')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold glass text-purple-200 whitespace-nowrap" data-tab="referidos">Referidos & Top</button>
+    </nav>
+
+    <!-- TAB: SALAS -->
+    <section id="tab-salas" class="space-y-5">
+      <div class="grid sm:grid-cols-3 gap-4">
+        <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase text-purple-300">Sala Clásica</span>
+            <h3 class="font-royal text-lg text-white mt-0.5">Bingo 75</h3>
+            <p class="text-xs text-purple-200/70 mt-1">Cartón: <strong class="text-white">800 Bs.</strong> • Combos: 3 x 2.200 Bs. | 5 x 3.500 Bs.</p>
+            <p class="text-xs text-emerald-400 font-semibold mt-2">Pozo actual: <span id="pool75">0 Bs.</span></p>
+          </div>
+          <button onclick="enterRoom(75, 800)" class="mt-4 w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold">Entrar a Bingo 75</button>
+        </div>
+
+        <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase text-fuchsia-300">Sala Dinámica</span>
+            <h3 class="font-royal text-lg text-white mt-0.5">Bingo 90</h3>
+            <p class="text-xs text-purple-200/70 mt-1">Cartón: <strong class="text-white">800 Bs.</strong> • Combos: 3 x 2.200 Bs. | 5 x 3.500 Bs.</p>
+            <p class="text-xs text-emerald-400 font-semibold mt-2">Pozo actual: <span id="pool90">0 Bs.</span></p>
+          </div>
+          <button onclick="enterRoom(90, 800)" class="mt-4 w-full py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-xs font-bold">Entrar a Bingo 90</button>
+        </div>
+
+        <div class="glass-gold rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase text-amber-300">🔥 Gran Evento</span>
+            <h3 class="font-royal text-lg text-amber-300 mt-0.5">Especial Domingos</h3>
+            <p class="text-xs text-purple-100/80 mt-1">Cartón: <strong class="text-amber-300">1.500 Bs.</strong> • Pozo acumulado de la semana.</p>
+            <p class="text-xs text-emerald-400 font-semibold mt-2">Pozo Especial: <span id="poolSunday">0 Bs.</span></p>
+          </div>
+          <button onclick="enterRoom(75, 1500, true)" class="mt-4 w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-bold">Entrar (1.500 Bs.)</button>
+        </div>
+      </div>
+
+      <!-- Active Game Area -->
+      <div class="glass rounded-2xl p-4 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 id="roomTitle" class="font-royal text-lg text-amber-300">Bingo 75 — Sala Activa</h3>
+            <p class="text-xs text-purple-200/75">Patrón activo: <strong id="roomPatternLabel" class="text-white"></strong> (las casillas con borde dorado marcan la figura)</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="drawBall()" class="px-4 py-2 rounded-xl bg-amber-400 text-black font-bold text-xs hover:bg-amber-300 shadow-lg">Sacar Bolilla</button>
+            <button onclick="buyCards(1, 800)" class="px-3 py-2 rounded-xl bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs">1 Cartón (800)</button>
+            <button onclick="buyCards(3, 2200)" class="px-3 py-2 rounded-xl bg-fuchsia-700 hover:bg-fuchsia-600 text-white font-bold text-xs">Combo 3 (2.200)</button>
+            <button onclick="buyCards(5, 3500)" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs">Combo 5 (3.500)</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center gap-4 bg-black/30 rounded-xl p-3 border border-purple-500/20">
+          <div class="text-center min-w-[78px]">
+            <p class="text-[10px] uppercase text-purple-300">Última</p>
+            <div id="lastBall" class="w-14 h-14 mx-auto mt-1 rounded-full ball-drawn flex items-center justify-center text-2xl">--</div>
+          </div>
+          <div class="flex-1 w-full">
+            <p class="text-[10px] uppercase text-purple-300 mb-1.5">Historial de bolillas (<span id="drawnCount">0</span>)</p>
+            <div id="ballHistory" class="flex flex-wrap gap-1.5 max-h-16 overflow-y-auto text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- Bingo Card Grid -->
+        <div class="max-w-sm mx-auto">
+          <div id="bingoHeader" class="grid grid-cols-5 gap-1.5 mb-1.5 text-center font-royal font-bold text-amber-300 text-sm">
+            <div>B</div><div>I</div><div>N</div><div>G</div><div>O</div>
+          </div>
+          <div id="bingoGrid" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: RECARGAS (BDV + LECTOR IA DE CAPTURE + ENVÍO AL CORREO DEL ADMIN) -->
+    <section id="tab-recargas" class="hidden glass rounded-2xl p-5 space-y-4">
+      <h2 class="font-royal text-xl text-amber-300">Recargas — Banco de Venezuela (BDV)</h2>
+      <div class="bg-black/35 rounded-xl p-4 border border-purple-500/30 text-xs space-y-1">
+        <p><span class="text-purple-300">Banco:</span> 0102 — Banco de Venezuela</p>
+        <p><span class="text-purple-300">Teléfono Pago Móvil:</span> <strong id="bdvPhoneText" class="text-white select-all">04248147081</strong></p>
+        <p><span class="text-purple-300">Cédula / RIF:</span> <strong id="bdvCedulaText" class="text-white select-all">V-34240697</strong></p>
+      </div>
+
+      <p class="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3.5 py-2.5">
+        🔒 <strong>Privacidad y verificación:</strong> Tus datos personales y tu factura/capture solo se envían de forma privada al correo del administrador para revisar la transferencia. Nunca se muestran públicamente en la página.
+      </p>
+
+      <!-- Formulario que envía la factura/comprobante al correo del admin mediante FormSubmit -->
+      <form id="rechargeForm" onsubmit="submitRecharge(event)" class="space-y-4" enctype="multipart/form-data">
+        <div class="bg-purple-950/50 border border-dashed border-amber-400/50 rounded-xl p-4 space-y-2 text-center">
+          <p class="text-xs font-semibold text-amber-300">Sube el capture o factura de tu Pago Móvil</p>
+          <p class="text-[11px] text-purple-200/80">La página leerá automáticamente el monto y la referencia, y enviará el comprobante privado al correo del administrador.</p>
+          <input id="receiptInput" name="attachment" type="file" accept="image/*" required onchange="scanReceipt(event)" class="block w-full text-xs text-purple-200 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-black hover:file:bg-amber-300 cursor-pointer">
+          <p id="ocrStatus" class="text-[11px] text-emerald-400 hidden"></p>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-purple-300 block mb-1">Monto detectado / en Bs.</label>
+            <input id="recAmount" name="monto_bs" type="number" min="100" required placeholder="Ej: 500" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-purple-500/30 text-sm text-white outline-none focus:border-amber-400">
+          </div>
+          <div>
+            <label class="text-[11px] text-purple-300 block mb-1">Referencia detectada</label>
+            <input id="recRef" name="referencia" type="text" required placeholder="Últimos 4-12 dígitos de referencia" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-purple-500/30 text-sm text-white outline-none focus:border-amber-400">
+          </div>
+        </div>
+
+        <button id="recSubmitBtn" type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white text-xs font-bold hover:opacity-95">
+          Enviar Factura y Solicitar Recarga
+        </button>
+        <p id="recMailStatus" class="text-xs hidden"></p>
+      </form>
+    </section>
+
+    <!-- TAB: PREMIUM -->
+    <section id="tab-premium" class="hidden glass-gold rounded-2xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <span class="text-[10px] font-bold uppercase text-amber-300">Membresía Exclusiva</span>
+          <h2 class="font-royal text-2xl text-amber-300">Club Premium VIP</h2>
+        </div>
+        <div class="text-left sm:text-right">
+          <p class="text-[10px] text-purple-200">Inversión</p>
+          <p class="text-2xl font-bold text-white">3.000 Bs.</p>
+        </div>
+      </div>
+      <ul class="text-xs text-purple-100 space-y-2 list-disc list-inside">
+        <li>Tu nombre de usuario se ilumina en <strong class="text-amber-300">dorado brillante</strong> en todas las salas.</li>
+        <li>Animación exclusiva de entrada VIP cada vez que accedes a una sala.</li>
+        <li><strong class="text-emerald-400">20% de devolución (cashback)</strong> automático sobre lo que gastes en cartones.</li>
+        <li>Participación directa en el <strong>Top de Recargas</strong> con premio extra del 10%.</li>
+      </ul>
+      <button onclick="activatePremium()" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-bold text-sm hover:opacity-95">
+        Activar Premium (3.000 Bs.)
+      </button>
+    </section>
+
+    <!-- TAB: REFERIDOS & TOP -->
+    <section id="tab-referidos" class="hidden grid sm:grid-cols-2 gap-4">
+      <div class="glass rounded-2xl p-5 space-y-3">
+        <h3 class="font-royal text-lg text-amber-300">Sistema de Referidos</h3>
+        <p class="text-xs text-purple-200/80">Por cada amigo que invites obtienes un descuento especial en cartones y tu invitado recibe un giro gratis.</p>
+        <div class="flex gap-2">
+          <input id="refLink" readonly value="Regístrate para obtener tu enlace" class="flex-1 px-3 py-2 rounded-xl bg-black/40 border border-purple-500/30 text-xs text-amber-200">
+          <button onclick="copyRefLink()" class="px-3 py-2 rounded-xl bg-purple-600 text-xs font-bold">Copiar</button>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-5 space-y-3">
+        <h3 class="font-royal text-lg text-amber-300">Top 3 de Recargas</h3>
+        <p class="text-[11px] text-purple-200/70">Los 3 primeros lugares optan por un 10% adicional en premio. (Solo se muestran posiciones reales con alias anónimo).</p>
+        <div id="topList" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer with discreet Admin button -->
+  <footer class="max-w-5xl mx-auto px-4 mt-10 pt-4 border-t border-purple-500/15 flex items-center justify-between text-[11px] text-purple-300/60">
+    <p>© 2026 Bingo Royal — Juega responsablemente</p>
+    <button onclick="openAdmin()" class="hover:text-amber-300 underline">Admin</button>
+  </footer>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-2xl p-5 w-full max-w-sm space-y-3 animate-pop">
+      <div class="flex justify-between items-center">
+        <h3 class="font-royal text-lg text-amber-300">Registro de Jugador</h3>
+        <button onclick="closeModal('authModal')" class="text-purple-300 hover:text-white">✕</button>
+      </div>
+      <p class="text-[11px] text-purple-200/75">Tus datos (cédula, teléfono y banco) se mantienen privados y solo se envían al administrador para validar pagos y transferencias.</p>
+      <input id="regUser" type="text" placeholder="Nombre de usuario (público o alias)" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-purple-500/30 text-xs">
+      <input id="regCedula" type="text" placeholder="Cédula (Ej: V-12345678)" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-purple-500/30 text-xs">
+      <input id="regPhone" type="text" placeholder="Teléfono (Pago Móvil)" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-purple-500/30 text-xs">
+      <input id="regBank" type="text" placeholder="Banco (Ej: Banco de Venezuela)" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-purple-500/30 text-xs">
+      <button onclick="saveUser()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-amber-500 text-white text-xs font-bold">Guardar Cuenta</button>
+    </div>
+  </div>
+
+  <!-- Winner Modal -->
+  <div id="winModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-gold rounded-2xl p-6 w-full max-w-sm text-center space-y-3 animate-pop">
+      <div class="text-4xl">🏆</div>
+      <h3 class="font-royal text-2xl text-amber-300">¡BINGO!</h3>
+      <p id="winDetails" class="text-sm text-white"></p>
+      <p id="winPrize" class="text-xl font-bold text-emerald-400"></p>
+      <button onclick="closeModal('winModal')" class="w-full py-2.5 rounded-xl bg-amber-400 text-black font-bold text-xs">Continuar Jugando</button>
+    </div>
+  </div>
+
+  <!-- Admin Modal (Hidden 70/30 breakdown + historial de facturas) -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-2xl p-5 w-full max-w-md space-y-3 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <h3 class="font-royal text-lg text-amber-300">Panel Administrativo</h3>
+        <button onclick="closeModal('adminModal')" class="text-purple-300 hover:text-white">✕</button>
+      </div>
+      <div class="space-y-2 text-xs bg-black/30 p-3 rounded-xl border border-purple-500/20">
+        <p>Total recaudado en ventas: <strong id="admGross" class="text-white">0 Bs.</strong></p>
+        <p>Pozo jugadores (70%): <strong id="admPool" class="text-emerald-400">0 Bs.</strong></p>
+        <p>Fondo mantenimiento / domingo (30%): <strong id="admFee" class="text-amber-300">0 Bs.</strong></p>
+        <p>Facturas recibidas en este navegador: <strong id="admRecharges" class="text-purple-200">0</strong></p>
+      </div>
+      <div class="space-y-1.5">
+        <p class="text-[11px] font-bold text-amber-300 uppercase">Historial privado de facturas</p>
+        <div id="admInvoices" class="space-y-2 text-[11px] text-purple-100"></div>
+      </div>
+      <button onclick="closeModal('adminModal')" class="w-full py-2 rounded-xl bg-purple-700 text-xs font-bold">Cerrar</button>
+    </div>
+  </div>
+
+  <script>
+    const PATTERNS = {
+      cruz: { name: 'Cruz (+)', cells: [2,7,10,11,12,13,14,17,22] },
+      esquinas: { name: 'Cuatro Esquinas', cells: [0,4,20,24] },
+      letra_l: { name: 'Letra L', cells: [0,5,10,15,20,21,22,23,24] },
+      mas: { name: 'Signo Más (+)', cells: [2,7,10,11,12,13,14,17,22] },
+      menos: { name: 'Signo Menos (-)', cells: [10,11,12,13,14] },
+      lleno: { name: 'Cartón Lleno', cells: Array.from({length: 25}, (_, i) => i) }
+    };
+
+    const DAY_ROTATION = ['lleno', 'cruz', 'esquinas', 'letra_l', 'mas', 'menos', 'cruz'];
+    const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+    // Estado 100% limpio: sin personas falsas ni saldos de ejemplo
+    let state = {
+      user: JSON.parse(localStorage.getItem('br_user')) || null,
+      balance: Number(localStorage.getItem('br_balance')) || 0,
+      isPremium: localStorage.getItem('br_premium') === 'true',
+      grossSales: Number(localStorage.getItem('br_gross')) || 0,
+      usedRefs: JSON.parse(localStorage.getItem('br_used_refs')) || [],
+      invoices: JSON.parse(localStorage.getItem('br_invoices')) || [],
+      roomMode: 75,
+      ticketPrice: 800,
+      patternKey: DAY_ROTATION[new Date().getDay()],
+      card: [],
+      drawn: [],
+      won: false,
+      topRecharges: JSON.parse(localStorage.getItem('br_top_recharges')) || []
+    };
+
+    function saveState() {
+      localStorage.setItem('br_user', JSON.stringify(state.user));
+      localStorage.setItem('br_balance', state.balance);
+      localStorage.setItem('br_premium', state.isPremium);
+      localStorage.setItem('br_gross', state.grossSales);
+      localStorage.setItem('br_used_refs', JSON.stringify(state.usedRefs));
+      localStorage.setItem('br_invoices', JSON.stringify(state.invoices));
+      localStorage.setItem('br_top_recharges', JSON.stringify(state.topRecharges));
+    }
+
+    function sendAdminNotification(subject, fields) {
+      const email = (ADMIN_CONFIG.NOTIFICATION_EMAIL || '').trim();
+      if (!email || email.includes('TU_CORREO_BINGO')) return Promise.resolve(false);
+
+      const formData = new FormData();
+      formData.append('_subject', subject);
+      formData.append('_captcha', 'false');
+      formData.append('_template', 'table');
+      Object.entries(fields).forEach(([k, v]) => formData.append(k, v));
+
+      return fetch(`https://formsubmit.co/ajax/${encodeURIComponent(email)}`, {
+        method: 'POST',
+        body: formData
+      }).then(r => r.ok).catch(() => false);
+    }
+
+    function updateUI() {
+      document.getElementById('bdvPhoneText').textContent = ADMIN_CONFIG.BDV_PHONE;
+      document.getElementById('bdvCedulaText').textContent = ADMIN_CONFIG.BDV_CEDULA;
+      document.getElementById('todayName').textContent = DAY_NAMES[new Date().getDay()];
+      document.getElementById('activePatternTitle').textContent = PATTERNS[state.patternKey].name;
+      document.getElementById('roomPatternLabel').textContent = PATTERNS[state.patternKey].name;
+
+      document.querySelectorAll('.pat-btn').forEach(btn => {
+        if (btn.dataset.pat === state.patternKey) {
+          btn.classList.add('bg-amber-400', 'text-black', 'border-amber-300');
+          btn.classList.remove('bg-purple-900/70', 'text-white');
+        } else {
+          btn.classList.remove('bg-amber-400', 'text-black', 'border-amber-300');
+          btn.classList.add('bg-purple-900/70', 'text-white');
+        }
+      });
+
+      const userBox = document.getElementById('userBalanceBox');
+      const authBtn = document.getElementById('authBtn');
+      if (state.user) {
+        userBox.classList.remove('hidden');
+        authBtn.textContent = 'Perfil';
+        const headerUser = document.getElementById('headerUser');
+        headerUser.textContent = state.user.username + (state.isPremium ? ' ★' : '');
+        headerUser.className = state.isPremium ? 'text-xs font-bold leading-none premium-text' : 'text-xs font-bold leading-none text-white';
+        document.getElementById('headerBalance').textContent = state.balance.toLocaleString('es-VE') + ' Bs.';
+        const baseUrl = window.location.href.split('?')[0];
+        document.getElementById('refLink').value = `${baseUrl}?ref=${encodeURIComponent(state.user.username)}`;
+      }
+
+      const pool70 = Math.round(state.grossSales * 0.70);
+      const sundayPool = Math.round(state.grossSales * 0.30);
+      document.getElementById('pool75').textContent = pool70.toLocaleString('es-VE') + ' Bs.';
+      document.getElementById('pool90').textContent = pool70.toLocaleString('es-VE') + ' Bs.';
+      document.getElementById('poolSunday').textContent = sundayPool.toLocaleString('es-VE') + ' Bs.';
+
+      const topList = document.getElementById('topList');
+      if (state.topRecharges.length === 0) {
+        topList.innerHTML = `<p class="text-purple-300/70 text-center py-3">Aún no hay recargas registradas.</p>`;
+      } else {
+        const sorted = [...state.topRecharges].sort((a, b) => b.amount - a.amount).slice(0, 3);
+        topList.innerHTML = sorted.map((t, i) => `
+          <div class="flex justify-between items-center bg-black/30 px-3 py-2 rounded-lg border border-purple-500/20">
+            <span class="font-bold ${i === 0 ? 'text-amber-300' : 'text-white'}">#${i+1} Jugador Verificado</span>
+            <span class="text-emerald-400 font-semibold">${t.amount.toLocaleString('es-VE')} Bs.</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function copyRefLink() {
+      const val = document.getElementById('refLink').value;
+      if (!state.user) {
+        openModal('authModal');
+        return;
+      }
+      navigator.clipboard.writeText(val);
+      alert('Enlace de referido copiado.');
+    }
+
+    function setPattern(key) {
+      state.patternKey = key;
+      state.won = false;
+      renderCard();
+      updateUI();
+      checkAutoWin();
+    }
+
+    function generateCard() {
+      const cols = [];
+      const ranges = state.roomMode === 75
+        ? [[1,15],[16,30],[31,45],[46,60],[61,75]]
+        : [[1,18],[19,36],[37,54],[55,72],[73,90]];
+
+      for (let c = 0; c < 5; c++) {
+        const [min, max] = ranges[c];
+        const pool = [];
+        for (let n = min; n <= max; n++) pool.push(n);
+        pool.sort(() => Math.random() - 0.5);
+        cols.push(pool.slice(0, 5));
+      }
+
+      state.card = [];
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const idx = r * 5 + c;
+          state.card.push(idx === 12 ? 'FREE' : cols[c][r]);
+        }
+      }
+      state.drawn = [];
+      state.won = false;
+      document.getElementById('lastBall').textContent = '--';
+      document.getElementById('drawnCount').textContent = '0';
+      document.getElementById('ballHistory').innerHTML = '';
+      renderCard();
+    }
+
+    function renderCard() {
+      const grid = document.getElementById('bingoGrid');
+      const targetCells = PATTERNS[state.patternKey].cells;
+      grid.innerHTML = state.card.map((val, idx) => {
+        const isFree = val === 'FREE';
+        const isMarked = isFree || state.drawn.includes(val);
+        const isTarget = targetCells.includes(idx);
+        return `
+          <div class="h-14 rounded-xl flex items-center justify-center font-bold text-base transition-all
+            ${isMarked ? 'cell-marked' : 'bg-purple-950/70 text-purple-100 border border-purple-500/25'}
+            ${isTarget && !isMarked ? 'cell-target' : ''}">
+            ${isFree ? '★' : val}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function drawBall() {
+      const maxNum = state.roomMode;
+      if (state.drawn.length >= maxNum) return;
+      let num;
+      do {
+        num = Math.floor(Math.random() * maxNum) + 1;
+      } while (state.drawn.includes(num));
+
+      state.drawn.push(num);
+      document.getElementById('lastBall').textContent = num;
+      document.getElementById('drawnCount').textContent = state.drawn.length;
+
+      const hist = document.getElementById('ballHistory');
+      const badge = document.createElement('span');
+      badge.className = 'px-2 py-0.5 rounded-full bg-purple-800/80 border border-amber-400/30 text-amber-200 font-semibold';
+      badge.textContent = num;
+      hist.prepend(badge);
+
+      renderCard();
+      checkAutoWin();
+    }
+
+    function checkAutoWin() {
+      if (state.won || state.card.length === 0) return;
+      const targetCells = PATTERNS[state.patternKey].cells;
+      const complete = targetCells.every(idx => {
+        const val = state.card[idx];
+        return val === 'FREE' || state.drawn.includes(val);
+      });
+
+      if (complete) {
+        state.won = true;
+        const prize = Math.round(state.grossSales * 0.70);
+        const winnerName = state.user ? state.user.username : 'Jugador';
+        state.balance += prize;
+        saveState();
+        updateUI();
+        document.getElementById('winDetails').textContent = `¡Felicidades ${winnerName}! Completaste automáticamente el patrón "${PATTERNS[state.patternKey].name}".`;
+        document.getElementById('winPrize').textContent = `Premio: +${prize.toLocaleString('es-VE')} Bs.`;
+        openModal('winModal');
+
+        sendAdminNotification('🏆 Ganador en Bingo Royal', {
+          usuario: winnerName,
+          cedula: state.user?.cedula || 'No registrada',
+          telefono: state.user?.phone || 'No registrado',
+          banco: state.user?.bank || 'No registrado',
+          patron: PATTERNS[state.patternKey].name,
+          premio_bs: prize.toLocaleString('es-VE') + ' Bs.',
+          fecha: new Date().toLocaleString('es-VE')
+        });
+      }
+    }
+
+    function enterRoom(mode, price, isSunday = false) {
+      state.roomMode = mode;
+      state.ticketPrice = price;
+      document.getElementById('roomTitle').textContent = isSunday
+        ? 'Especial de los Domingos — 1.500 Bs.'
+        : `Bingo ${mode} — Sala Activa`;
+      switchTab('salas');
+      generateCard();
+
+      if (state.isPremium) {
+        const banner = document.getElementById('vipBanner');
+        document.getElementById('vipBannerText').textContent = `${state.user?.username || 'Jugador VIP'} ha entrado a la sala`;
+        banner.classList.remove('hidden');
+        setTimeout(() => banner.classList.add('hidden'), 3000);
+      }
+    }
+
+    function buyCards(qty = 1, customPrice = null) {
+      if (!state.user) {
+        alert('Regístrate primero para comprar cartones.');
+        openModal('authModal');
+        return;
+      }
+      const price = state.ticketPrice === 1500 ? 1500 * qty : (customPrice ?? state.ticketPrice * qty);
+      if (state.balance < price) {
+        alert(`Saldo insuficiente (${price.toLocaleString('es-VE')} Bs.). Recarga en la pestaña Recarga (BDV).`);
+        switchTab('recargas');
+        return;
+      }
+      state.balance -= price;
+      state.grossSales += price;
+
+      if (state.isPremium) {
+        const cashback = Math.round(price * 0.20);
+        state.balance += cashback;
+      }
+      saveState();
+      updateUI();
+      generateCard();
+    }
+
+    // Lector OCR para extraer monto y referencia desde el capture
+    async function scanReceipt(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const status = document.getElementById('ocrStatus');
+      status.classList.remove('hidden', 'text-red-400', 'text-emerald-400');
+      status.classList.add('text-amber-300');
+      status.textContent = 'Analizando factura/capture con IA (OCR)...';
+
+      try {
+        const result = await Tesseract.recognize(file, 'spa');
+        const text = result.data.text || '';
+
+        const refMatch = text.match(/(?:ref(?:erencia)?|operaci[oó]n|op|comprobante)[:\s#\-]*([0-9]{4,12})/i)
+          || text.match(/([0-9]{6,12})/);
+        if (refMatch) {
+          document.getElementById('recRef').value = refMatch[1];
+        }
+
+        const amtMatch = text.match(/(?:bs\.?|monto|total)[:\s]*([0-9]{1,3}(?:[.,][0-9]{3})*(?:[.,][0-9]{2})?|[0-9]+)/i);
+        if (amtMatch) {
+          let raw = amtMatch[1].replace(/\s/g, '');
+          if (raw.includes(',') && raw.includes('.')) {
+            raw = raw.replace(/\./g, '').replace(',', '.');
+          } else if (raw.includes(',')) {
+            raw = raw.replace(',', '.');
+          }
+          const numVal = Math.round(parseFloat(raw));
+          if (!isNaN(numVal) && numVal >= 100) {
+            document.getElementById('recAmount').value = numVal;
+          }
+        }
+
+        status.classList.remove('text-amber-300');
+        status.classList.add('text-emerald-400');
+        status.textContent = 'Capture leído. Verifica monto y referencia antes de enviar.';
+      } catch (err) {
+        status.classList.remove('text-amber-300');
+        status.classList.add('text-red-400');
+        status.textContent = 'No se pudo leer la imagen. Ingresa monto y referencia manualmente.';
+      }
+    }
+
+    // Envía la factura/capture al correo del administrador y registra la recarga
+    async function submitRecharge(event) {
+      event.preventDefault();
+      if (!state.user) {
+        alert('Regístrate primero para que el administrador pueda verificar tu pago.');
+        openModal('authModal');
+        return;
+      }
+
+      const amount = Number(document.getElementById('recAmount').value);
+      const ref = document.getElementById('recRef').value.trim();
+      const fileInput = document.getElementById('receiptInput');
+      const file = fileInput.files[0];
+      const mailStatus = document.getElementById('recMailStatus');
+      const btn = document.getElementById('recSubmitBtn');
+
+      if (!amount || amount < 100 || !ref || !file) {
+        alert('Adjunta la factura/capture e ingresa un monto válido (mín. 100 Bs.) y la referencia.');
+        return;
+      }
+      if (state.usedRefs.includes(ref)) {
+        alert('Esta referencia ya fue enviada anteriormente.');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Enviando factura al administrador...';
+      mailStatus.classList.remove('hidden', 'text-emerald-400', 'text-red-400');
+      mailStatus.classList.add('text-amber-300');
+      mailStatus.textContent = 'Procesando envío privado...';
+
+      const email = (ADMIN_CONFIG.NOTIFICATION_EMAIL || '').trim();
+      let emailSent = false;
+
+      if (email && !email.includes('TU_CORREO_BINGO')) {
+        try {
+          const formData = new FormData();
+          formData.append('_subject', `💰 Nueva Recarga BDV: ${amount} Bs. (Ref: ${ref})`);
+          formData.append('_captcha', 'false');
+          formData.append('_template', 'table');
+          formData.append('usuario', state.user.username);
+          formData.append('cedula', state.user.cedula);
+          formData.append('telefono', state.user.phone);
+          formData.append('banco', state.user.bank);
+          formData.append('monto_bs', `${amount} Bs.`);
+          formData.append('referencia', ref);
+          formData.append('fecha', new Date().toLocaleString('es-VE'));
+          formData.append('attachment', file, file.name);
+
+          const res = await fetch(`https://formsubmit.co/${encodeURIComponent(email)}`, {
+            method: 'POST',
+            body: formData
+          });
+          emailSent = res.ok;
+        } catch (err) {
+          emailSent = false;
+        }
+      }
+
+      // Guardar internamente para el panel Admin y verificación
+      state.usedRefs.push(ref);
+      state.invoices.unshift({
+        date: new Date().toLocaleString('es-VE'),
+        user: state.user.username,
+        cedula: state.user.cedula,
+        phone: state.user.phone,
+        bank: state.user.bank,
+        amount,
+        ref,
+        fileName: file.name,
+        emailSent
+      });
+
+      state.balance += amount;
+      const existing = state.topRecharges.find(r => r.name === state.user.username);
+      if (existing) {
+        existing.amount += amount;
+      } else {
+        state.topRecharges.push({ name: state.user.username, amount });
+      }
+
+      saveState();
+      updateUI();
+
+      btn.disabled = false;
+      btn.textContent = 'Enviar Factura y Solicitar Recarga';
+      document.getElementById('rechargeForm').reset();
+      document.getElementById('ocrStatus').classList.add('hidden');
+
+      mailStatus.classList.remove('text-amber-300');
+      if (emailSent) {
+        mailStatus.classList.add('text-emerald-400');
+        mailStatus.textContent = `✅ Factura enviada al administrador (Ref: ${ref}) y saldo actualizado.`;
+      } else {
+        mailStatus.classList.add('text-emerald-400');
+        mailStatus.textContent = `✅ Recarga registrada (Ref: ${ref}). Configura NOTIFICATION_EMAIL en index.html para recibir las facturas por correo.`;
+      }
+    }
+
+    function activatePremium() {
+      if (!state.user) {
+        openModal('authModal');
+        return;
+      }
+      if (state.isPremium) {
+        alert('Ya eres miembro del Club Premium VIP.');
+        return;
+      }
+      if (state.balance < 3000) {
+        alert('Necesitas 3.000 Bs. de saldo para activar el Club Premium.');
+        switchTab('recargas');
+        return;
+      }
+      state.balance -= 3000;
+      state.isPremium = true;
+      saveState();
+      updateUI();
+
+      sendAdminNotification('👑 Nuevo Miembro Club Premium VIP', {
+        usuario: state.user.username,
+        cedula: state.user.cedula,
+        telefono: state.user.phone,
+        banco: state.user.bank,
+        monto: '3.000 Bs.',
+        fecha: new Date().toLocaleString('es-VE')
+      });
+
+      alert('¡Bienvenido al Club Premium VIP! Tu nombre ahora brilla en dorado y tienes 20% de cashback.');
+    }
+
+    function saveUser() {
+      const username = document.getElementById('regUser').value.trim();
+      const cedula = document.getElementById('regCedula').value.trim();
+      const phone = document.getElementById('regPhone').value.trim();
+      const bank = document.getElementById('regBank').value.trim();
+      if (!username || !cedula || !phone || !bank) {
+        alert('Completa todos los campos para poder pagar tus premios sin inconvenientes.');
+        return;
+      }
+      state.user = { username, cedula, phone, bank };
+      saveState();
+      updateUI();
+      closeModal('authModal');
+
+      sendAdminNotification('🆕 Nuevo Usuario Registrado — Bingo Royal', {
+        usuario: username,
+        cedula,
+        telefono: phone,
+        banco: bank,
+        fecha: new Date().toLocaleString('es-VE')
+      });
+    }
+
+    function openAdmin() {
+      const pin = prompt('Ingresa el PIN de administrador:');
+      if (pin === ADMIN_CONFIG.ADMIN_PIN) {
+        document.getElementById('admGross').textContent = state.grossSales.toLocaleString('es-VE') + ' Bs.';
+        document.getElementById('admPool').textContent = Math.round(state.grossSales * 0.70).toLocaleString('es-VE') + ' Bs.';
+        document.getElementById('admFee').textContent = Math.round(state.grossSales * 0.30).toLocaleString('es-VE') + ' Bs.';
+        document.getElementById('admRecharges').textContent = state.invoices.length;
+
+        const invBox = document.getElementById('admInvoices');
+        if (state.invoices.length === 0) {
+          invBox.innerHTML = `<p class="text-purple-300/70">Aún no hay facturas enviadas.</p>`;
+        } else {
+          invBox.innerHTML = state.invoices.map(inv => `
+            <div class="bg-black/40 border border-purple-500/25 rounded-lg p-2.5 space-y-0.5">
+              <p class="text-amber-300 font-bold">${inv.user} — ${inv.amount.toLocaleString('es-VE')} Bs. (Ref: ${inv.ref})</p>
+              <p>C.I: ${inv.cedula} • Tlf: ${inv.phone} • Banco: ${inv.bank}</p>
+              <p class="text-purple-300/70">${inv.date} • Archivo: ${inv.fileName} ${inv.emailSent ? '• Correo enviado' : ''}</p>
+            </div>
+          `).join('');
+        }
+        openModal('adminModal');
+      } else if (pin !== null) {
+        alert('PIN incorrecto.');
+      }
+    }
+
+    function switchTab(tab) {
+      ['salas','recargas','premium','referidos'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === tab) {
+          btn.classList.add('bg-purple-600', 'text-white');
+          btn.classList.remove('glass');
+        } else {
+          btn.classList.remove('bg-purple-600', 'text-white');
+          btn.classList.add('glass');
+        }
+      });
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    // Init
+    updateUI();
+    generateCard();
+  </script>
+</body>
+</html>
